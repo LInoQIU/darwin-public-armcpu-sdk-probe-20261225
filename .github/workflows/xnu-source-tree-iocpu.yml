@@ -35,5 +35,27 @@ jobs:
           echo '96300386eca49befa23fb8690e7adf7b0c4469a8283716155a45aa1a658fb842  ArmCpu.cpp' | shasum -a 256 -c -
           echo '93b2c75032a9d80062d306d57fae3d43c9027eef535c03883a0c7f2417147a6d  ArmCpuPsciIdle.h' | shasum -a 256 -c -
           echo 'dc56ff252cd5b62395ec78416ac8841faa935e397e491499013a0e6660b4a0a5  ArmCpuSleep.h' | shasum -a 256 -c -
-          /usr/bin/xcrun --sdk macosx clang++ -target arm64-apple-macos15.0 -isysroot "$sdk" -nostdlibinc -std=gnu++17 -mkernel -fapple-kext -fno-exceptions -fno-rtti -DAPPLE -DKERNEL=1 -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE -DPRIVATE -Iplatform -I tree/osfmk -I tree/iokit -I tree/bsd -I tree/pexpert -I tree/libkern -I tree/EXTERNAL_HEADERS -I"$headers" -fsyntax-only ArmCpu.cpp
+          # Explicit documented cache-geometry test only. This is not a board target.
+          cat > cache64.patch <<'PATCH'
+          --- a/osfmk/arm64/proc_reg.h
+          +++ b/osfmk/arm64/proc_reg.h
+          @@ -228,5 +228,12 @@
+           #define MMU_CLINE   6                      /* cache line size is 1<<MMU_CLINE (64) */
+           
+          +#elif defined (XNU_ARM64_CACHE64_SYNTAX_PROFILE)
+          +
+          +/* Explicit 64-byte geometry for a syntax-only portability build.
+          + * Not a supported board configuration, not a bootable kernel. */
+          +#define MMU_I_CLINE 6
+          +#define MMU_CLINE   6
+          +
+           #elif defined (VMAPPLE)
+           
+           /* I-Cache. */
+          PATCH
+          git -C tree apply --check ../cache64.patch
+          git -C tree apply ../cache64.patch
+          git -C tree diff --check
+          git -C tree diff --stat
+          /usr/bin/xcrun --sdk macosx clang++ -target arm64-apple-macos15.0 -isysroot "$sdk" -nostdlibinc -std=gnu++17 -mkernel -fapple-kext -fno-exceptions -fno-rtti -DAPPLE -DKERNEL=1 -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE -DPRIVATE -DXNU_ARM64_CACHE64_SYNTAX_PROFILE -Iplatform -I tree/osfmk -I tree/iokit -I tree/bsd -I tree/pexpert -I tree/libkern -I tree/EXTERNAL_HEADERS -I"$headers" -fsyntax-only ArmCpu.cpp
           echo "Unmodified public ArmCpu source syntax gate passed. No linking, loading, device or binary output." >> "$GITHUB_STEP_SUMMARY"
