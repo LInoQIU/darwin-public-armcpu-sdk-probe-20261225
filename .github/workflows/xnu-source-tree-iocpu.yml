@@ -29,4 +29,11 @@ jobs:
           cp "$sdk/usr/include/TargetConditionals.h" platform/TargetConditionals.h
           headers="$sdk/System/Library/Frameworks/Kernel.framework/Headers"
           /usr/bin/xcrun --sdk macosx clang++ -target arm64-apple-macos15.0 -isysroot "$sdk" -nostdlibinc -std=gnu++17 -mkernel -fapple-kext -fno-exceptions -fno-rtti -DKERNEL=1 -Iplatform -I"$headers" -I tree/iokit -I tree/osfmk -I tree/bsd -I tree/pexpert -I tree/libkern -I tree/EXTERNAL_HEADERS -fsyntax-only probe.cpp
-          echo "Source tree header syntax only; no device or kernel output." >> "$GITHUB_STEP_SUMMARY"
+          echo "Native source-tree IOCPU header gate passed"
+          base=https://raw.githubusercontent.com/UniXNU/ArmCpu/3c8744fc103254033712706f8c45d31d4e386a72
+          for f in ArmCpu.cpp ArmCpuPsciIdle.h ArmCpuSleep.h LICENSE; do curl --fail --silent --show-error --location "$base/$f" -o "$f"; done
+          echo '96300386eca49befa23fb8690e7adf7b0c4469a8283716155a45aa1a658fb842  ArmCpu.cpp' | shasum -a 256 -c -
+          echo '93b2c75032a9d80062d306d57fae3d43c9027eef535c03883a0c7f2417147a6d  ArmCpuPsciIdle.h' | shasum -a 256 -c -
+          echo 'dc56ff252cd5b62395ec78416ac8841faa935e397e491499013a0e6660b4a0a5  ArmCpuSleep.h' | shasum -a 256 -c -
+          /usr/bin/xcrun --sdk macosx clang++ -target arm64-apple-macos15.0 -isysroot "$sdk" -nostdlibinc -std=gnu++17 -mkernel -fapple-kext -fno-exceptions -fno-rtti -DKERNEL=1 -Iplatform -I"$headers" -I tree/iokit -I tree/osfmk -I tree/bsd -I tree/pexpert -I tree/libkern -I tree/EXTERNAL_HEADERS -fsyntax-only ArmCpu.cpp
+          echo "Unmodified public ArmCpu source syntax gate passed. No linking, loading, device or binary output." >> "$GITHUB_STEP_SUMMARY"
