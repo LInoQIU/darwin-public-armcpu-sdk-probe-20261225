@@ -1,0 +1,28 @@
+name: Public XNU source-tree IOCPU header probe
+'on': workflow_dispatch
+permissions: {}
+jobs:
+  source-tree:
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Compile genuine XNU header with Apple SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
+          mkdir -p "$RUNNER_TEMP/xnu-src"
+          cd "$RUNNER_TEMP/xnu-src"
+          curl --fail --silent --show-error --location https://codeload.github.com/apple-oss-distributions/xnu/tar.gz/43a90889846e00bfb5cf1d255cdc0a701a1e05a4 -o tree.tar.gz
+          echo '646c848375090b57ef0d04d486f9981ca2854da12cb7cc03358f4ebd4ba9a47a  tree.tar.gz' | shasum -a 256 -c -
+          mkdir tree
+          tar -xzf tree.tar.gz -C tree --strip-components=1
+          test -f tree/iokit/IOKit/IOCPU.h
+          printf '#include <IOKit/IOCPU.h>\nstatic_assert(sizeof(IOCPU) > 0, "real IOCPU definition");\n' > probe.cpp
+          mkdir platform
+          cp "$sdk/usr/include/TargetConditionals.h" platform/TargetConditionals.h
+          headers="$sdk/System/Library/Frameworks/Kernel.framework/Headers"
+          /usr/bin/xcrun --sdk macosx clang++ -target arm64-apple-macos15.0 -isysroot "$sdk" -nostdlibinc -std=gnu++17 -mkernel -fapple-kext -fno-exceptions -fno-rtti -DKERNEL=1 -Iplatform -I"$headers" -I tree/iokit -I tree/osfmk -I tree/bsd -I tree/pexpert -I tree/libkern -I tree/EXTERNAL_HEADERS -fsyntax-only probe.cpp
+          echo "Source tree header syntax only; no device or kernel output." >> "$GITHUB_STEP_SUMMARY"
