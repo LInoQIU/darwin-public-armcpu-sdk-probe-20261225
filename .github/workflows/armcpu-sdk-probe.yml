@@ -3,7 +3,7 @@ name: Public ArmCpu Darwin 24 SDK compile probe
 permissions: {}
 jobs:
   compile:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 5
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
