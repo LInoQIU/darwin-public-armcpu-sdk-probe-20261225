@@ -58,4 +58,9 @@ jobs:
           git -C tree diff --check
           git -C tree diff --stat
           /usr/bin/xcrun --sdk macosx clang++ -target arm64-apple-macos15.0 -isysroot "$sdk" -nostdlibinc -std=gnu++17 -mkernel -fapple-kext -fno-exceptions -fno-rtti -DAPPLE -DKERNEL=1 -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE -DPRIVATE -DXNU_ARM64_CACHE64_SYNTAX_PROFILE -Iplatform -I tree/osfmk -I tree/iokit -I tree/bsd -I tree/pexpert -I tree/libkern -I tree/EXTERNAL_HEADERS -I"$headers" -fsyntax-only ArmCpu.cpp
-          echo "Unmodified public ArmCpu source syntax gate passed. No linking, loading, device or binary output." >> "$GITHUB_STEP_SUMMARY"
+          echo "Syntax gate passed; compile an ephemeral object only for static symbol inventory"
+          /usr/bin/xcrun --sdk macosx clang++ -target arm64-apple-macos15.0 -isysroot "$sdk" -nostdlibinc -std=gnu++17 -mkernel -fapple-kext -fno-exceptions -fno-rtti -DAPPLE -DKERNEL=1 -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE -DPRIVATE -DXNU_ARM64_CACHE64_SYNTAX_PROFILE -Iplatform -I tree/osfmk -I tree/iokit -I tree/bsd -I tree/pexpert -I tree/libkern -I tree/EXTERNAL_HEADERS -I"$headers" -c ArmCpu.cpp -o ArmCpu.inventory.o
+          /usr/bin/file ArmCpu.inventory.o
+          /usr/bin/shasum -a 256 ArmCpu.inventory.o
+          /usr/bin/xcrun nm -u ArmCpu.inventory.o
+          echo "Ephemeral relocatable object used only for dependency inspection. Not linked, loaded, uploaded, or executed." >> "$GITHUB_STEP_SUMMARY"
