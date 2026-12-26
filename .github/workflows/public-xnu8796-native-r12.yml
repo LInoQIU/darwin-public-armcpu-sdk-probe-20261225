@@ -44,7 +44,10 @@ jobs:
               "$mig" -target arm64-apple-macos13 -I"$src/osfmk" -I"$src/bsd" -I"$src/EXTERNAL_HEADERS" -novouchers -server /dev/null -user /dev/null -header "$f.h" "$src/osfmk/mach/$f.defs"
             fi
           done
-          inc=(-I"$gen/config" -I"$gen" -I"$sdk/usr/include" -I"$src/osfmk" -I"$src/pexpert" -I"$src/bsd" -I"$src" -I"$src/libkern" -I"$src/iokit" -I"$src/EXTERNAL_HEADERS" -I"$src/osfmk/libsa")
+          mkdir -p "$gen/export/san"
+          for f in kasan kasan-classic kasan-tbi memintrinsics ubsan_minimal; do ln -s "$src/san/memory/$f.h" "$gen/export/san/$f.h"; done
+          for f in kcov kcov_data kcov_ksancov kcov_ksancov_data kcov_stksz kcov_stksz_data; do ln -s "$src/san/coverage/$f.h" "$gen/export/san/$f.h"; done
+          inc=(-I"$gen/export" -I"$gen/config" -I"$gen" -I"$sdk/usr/include" -I"$src/osfmk" -I"$src/pexpert" -I"$src/bsd" -I"$src" -I"$src/libkern" -I"$src/iokit" -I"$src/EXTERNAL_HEADERS" -I"$src/osfmk/libsa")
           cat > "$RUNNER_TEMP/public-cpu-interface.cpp" <<'CPP'
           #include <IOKit/IOCPU.h>
           #include <IOKit/IOLib.h>
@@ -54,7 +57,7 @@ jobs:
           void public_cpu_reference(PublicCPUReference *p) { p->notify_running(); }
           CPP
           set +e
-          xcrun clang++ -target arm64-apple-ios16.0 -mkernel -std=gnu++17 -ffreestanding -fno-exceptions -fno-rtti -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DARM64_BOARD_CONFIG_T8101=1 -DCONFIG_SCHED_MULTIQ=1 "${inc[@]}" -c "$RUNNER_TEMP/public-cpu-interface.cpp" -o "$RUNNER_TEMP/public-cpu-interface.o" >"$RUNNER_TEMP/cpu.log" 2>&1
+          xcrun clang++ -target arm64-apple-ios16.0 -mkernel -std=gnu++17 -ffreestanding -fno-exceptions -fno-rtti -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DXNU_KERNEL_PRIVATE=1 -DARM64_BOARD_CONFIG_T8101=1 -DCONFIG_SCHED_MULTIQ=1 "${inc[@]}" -c "$RUNNER_TEMP/public-cpu-interface.cpp" -o "$RUNNER_TEMP/public-cpu-interface.o" >"$RUNNER_TEMP/cpu.log" 2>&1
           cpu_rc=$?
           echo "PUBLIC_CPU_INTERFACE_EXIT=$cpu_rc"
           tail -60 "$RUNNER_TEMP/cpu.log"
