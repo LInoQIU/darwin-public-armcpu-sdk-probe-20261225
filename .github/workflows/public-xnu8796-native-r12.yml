@@ -1,0 +1,70 @@
+name: Public XNU 8796 native interface and scheduler compilation
+'on': workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - name: Compile unmodified public XNU source and headers with Apple Clang
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d /Applications/Xcode_16.4.app ]; then export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer; fi
+          xcrun clang --version
+          sdk="$(xcrun --sdk macosx --show-sdk-path)"
+          iig="$(xcrun --sdk macosx --find iig)"
+          mig="$(xcrun --sdk macosx --find mig)"
+          src="$RUNNER_TEMP/xnu"
+          gen="$RUNNER_TEMP/generated"
+          mkdir -p "$src" "$gen/DriverKit" "$gen/mach" "$gen/config"
+          git -C "$src" init -q
+          git -C "$src" fetch --depth=1 https://github.com/apple-oss-distributions/xnu.git 1b191cb58250d0705d8a51287127505aa4bc0789
+          git -C "$src" checkout --detach -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 5c0fc728332a322c2fb8fde61dfc6152a34c9ad6
+          # Public stock XNU config outputs from the reference config generator.
+          python3 - "$gen/config" <<'PY'
+          import base64,json,zlib,pathlib,sys
+          data=json.loads(zlib.decompress(base64.b64decode('eJx9VtuOmzAQ/ZUofa2q9rWqKrHGIVYCpoZE3WqlEWtMYiVgaiDqtuq/V0sWEhvTN+Rz5nbGzPjPkquqkAfINM9y8eG4/LxYvstFISuxiBCNViQAjyHPx4uPT9Xy/eJmUEJd/J6zCCFe/bBNuly2MwY7n6QWPW91xq2U3uh+yjyEF58MvuAczupwkNXBaYQRgi0NAhIFlmUtdFGqymkVY7YKaWTlVl+glfwkZsqJ95AStMF2ST87KRougKuuaoV2Bvy2IzhBGBDdRSlmVqoNP4ocDlpr4ErPNCxBa+xDwBgDRJnduauLWqtW/c88ZjSltqnQMjvDKa+dqSeYEW8LGz+2s35pcpkdKtXMZfyY+MQLIprY2XaN0FCpVhaSZ620uzQ42CWYQURTsiLIS8mkYRfV8aPQkItaC561Inf72dMdWmMGPo4ZRl6K/Zuj+kV1LTRHWU5s40e6SyFZk3Ck65faFhixxzilgza5eO6sm+rjh10weBDcCoPRCMkms0GSeANcPJvg6mFAjhK0aICfFT9ZDtYEGE4AbSna3OjPQlcO2dfkAbPIEPooS2ELsyYhHhWRZa10m1VcgKN0EsaUpV6EMBgq3FnJ6ii07L9nbUm0xoz034POJ0e0jRHjbF+q7VhVmfEjZE0jtPWrhx5ag5ckmKVDoJ5bnGXNHdTVlsRj/3rm5C/qeXc/T886O7LviVujhJ57KWGOvQ9NWUvRZlCIrO20aN74suLnLheLL0bbvz5VN2S41cbhILBxaAg3Rd5kmgK9KmbM6eyZmg0yTZGbKCb2umEc55cSeF1ah3OXcI7kcuzaUi7CsPYMrFJwEr/a3G0yWSsu0rjkXKBjyrpowyvBiV23u7N19xtnnnC31QySW837aezy6Zr4ztj3u8m8IqpSraqkfU9fx6txYE5Vq3HN9alUZvUMlDUzFdw9Mgy41qqQ57k2DO8yA3ydcMbBdYNYVfQD3KRda+8nxu2HMaYLCazJclPNmKkhjWhKIzIOwdudNngUNvh7Oq5dQyWDGNGkf2h6ybhiTLWd7Dj04oE+CmkwY0ZXZDu+Q4aBcM/Zh4Dia9S//wCtLLP/')))
+          p=pathlib.Path(sys.argv[1])
+          for name,text in data.items():
+              assert '/' not in name and name.endswith('.h')
+              (p/name).write_text(text)
+          print("public generated config headers",len(data))
+          PY
+          for f in OSObject IOService IOMemoryDescriptor IOMemoryMap OSAction IOBufferMemoryDescriptor IODispatchQueue IODispatchSource IOUserClient IOServiceStateNotificationDispatchSource IOServiceNotificationDispatchSource IODMACommand IODataQueueDispatchSource IOInterruptDispatchSource IOUserServer; do
+            "$iig" --def "$src/iokit/DriverKit/$f.iig" --header "$gen/DriverKit/$f.h" --impl "$gen/DriverKit/$f.iig.cpp" --framework-name DriverKit -- -I"$src/iokit" -I"$src/osfmk" -I"$src/bsd" -I"$src/EXTERNAL_HEADERS" -I"$gen" -isysroot "$sdk" -x c++ -std=gnu++2b -D__IIG=1 -DDRIVERKIT_PRIVATE=1 -DPRIVATE_WIFI_ONLY=1
+          done
+          cd "$gen/mach"
+          for f in clock clock_priv clock_reply_server exc_server host_priv host_security mach_exc_server mach_host mach_port notify_server processor processor_set task thread_act vm_map; do
+            if [[ "$f" == *_server ]]; then
+              "$mig" -target arm64-apple-macos13 -I"$src/osfmk" -I"$src/bsd" -I"$src/EXTERNAL_HEADERS" -novouchers -server /dev/null -user /dev/null -header /dev/null -sheader "$f.h" "$src/osfmk/mach/${f%_server}.defs"
+            else
+              "$mig" -target arm64-apple-macos13 -I"$src/osfmk" -I"$src/bsd" -I"$src/EXTERNAL_HEADERS" -novouchers -server /dev/null -user /dev/null -header "$f.h" "$src/osfmk/mach/$f.defs"
+            fi
+          done
+          inc=(-I"$gen/config" -I"$gen" -I"$sdk/usr/include" -I"$src/osfmk" -I"$src/pexpert" -I"$src/bsd" -I"$src" -I"$src/libkern" -I"$src/iokit" -I"$src/EXTERNAL_HEADERS" -I"$src/osfmk/libsa")
+          cat > "$RUNNER_TEMP/public-cpu-interface.cpp" <<'CPP'
+          #include <IOKit/IOCPU.h>
+          #include <IOKit/IOLib.h>
+          class PublicCPUReference : public IOCPU {
+          public: void notify_running() { cpusRunning(); }
+          };
+          void public_cpu_reference(PublicCPUReference *p) { p->notify_running(); }
+          CPP
+          set +e
+          xcrun clang++ -target arm64-apple-ios16.0 -mkernel -std=gnu++17 -ffreestanding -fno-exceptions -fno-rtti -DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DARM64_BOARD_CONFIG_T8101=1 -DCONFIG_SCHED_MULTIQ=1 "${inc[@]}" -c "$RUNNER_TEMP/public-cpu-interface.cpp" -o "$RUNNER_TEMP/public-cpu-interface.o" >"$RUNNER_TEMP/cpu.log" 2>&1
+          cpu_rc=$?
+          echo "PUBLIC_CPU_INTERFACE_EXIT=$cpu_rc"
+          tail -60 "$RUNNER_TEMP/cpu.log"
+          if [ "$cpu_rc" = 0 ]; then file "$RUNNER_TEMP/public-cpu-interface.o"; xcrun nm "$RUNNER_TEMP/public-cpu-interface.o" | grep -i 'cpusRunning'; fi
+          # Original public stock scheduler, with genuine public reference config.
+          opts=(-DKERNEL=1 -DKERNEL_PRIVATE=1 -DPRIVATE=1 -DXNU_KERNEL_PRIVATE=1 -DMACH_KERNEL=1 -DMACH_KERNEL_PRIVATE=1 -DARM64_BOARD_CONFIG_T8101=1 -DXNU_TARGET_OS_OSX=0 -DINET -DMACH -DVLAN -DIF_FAKE -DIF_HEADLESS -DAH_ALL_CRYPTO -DPF -DPFLOG -DDUMMYNET -DTRAFFIC_MGT -DMULTICAST -DMULTIPATH -DMPTCP -DPSYNCH -DFLOW_DIVERT -DNECP -DCONTENT_FILTER -DPACKET_MANGLER -DSKYWALK -DCONFIG_NEXUS_USER_PIPE -DCONFIG_NEXUS_KERNEL_PIPE -DCONFIG_NEXUS_MONITOR -DCONFIG_NEXUS_FLOWSWITCH -DCONFIG_NEXUS_NETIF -DSOCKETS -DNETWORKING -DCONFIG_FSE -DCONFIG_IMAGEBOOT -DCONFIG_IMAGEBOOT_IMG4 -DFIFO -DFDESC -DDEVFS -DROUTEFS -DBINDFS -DFS_COMPRESSION -DNAMEDSTREAMS -DCONFIG_IMGSRC_ACCESS -DCONFIG_TRIGGERS -DCONFIG_MNT_ROOTSNAP -DCONFIG_DATALESS_FILES -DCONFIG_UNION_MOUNTS -DNFSSERVER -DCONFIG_NETBOOT -DIPSEC -DIPSEC_ESP -DCRYPTO_SHA2 -DCONFIG_IMG4 -DZLIB -DIF_BRIDGE -DCONFIG_KN_HASHSIZE=48 -DCONFIG_NC_HASH=2048 -DCONFIG_VFS_NAMES=3072 -DCONFIG_MAX_CLUSTERS=4 -DCONFIG_MIN_NBUF=80 -DCONFIG_MIN_NIOBUF=64 '-DCONFIG_NMBCLUSTERS=((1024 * 256) / MCLBYTES)' -DCONFIG_TCBHASHSIZE=128 -DCONFIG_AIO_MAX=20 -DCONFIG_AIO_PROCESS_MAX=8 -DCONFIG_AIO_THREAD_COUNT=2 -DCONFIG_MAXVIFS=16 -DCONFIG_MFCTBLSIZ=128 -DCONFIG_MSG_BSIZE_REL=16384 -DCONFIG_MSG_BSIZE_DEV=131072 -DCONFIG_MSG_BSIZE=CONFIG_MSG_BSIZE_DEV -DCONFIG_IPC_TABLE_ENTRIES_SIZE_MAX=3145728 -DCONFIG_IPC_TABLE_REQUEST_SIZE_MAX=1048576 -DCONFIG_IPC_KERNEL_MAP_SIZE=32 -DCONFIG_EMBEDDED -DCONFIG_PMAP_PPL -DCONFIG_DYNAMIC_CODE_SIGNING -DCONFIG_ENFORCE_LIBRARY_VALIDATION -DCONFIG_CODE_DECRYPTION -DCONFIG_PROTECT -DCONFIG_VPS_DYNAMIC_PRIO -DCONFIG_MEMORYSTATUS -DCONFIG_DEFERRED_RECLAIM -DCONFIG_JETSAM -DCONFIG_FREEZE -DCHECK_CS_VALIDATION_BITMAP -DCONFIG_PHYS_WRITE_ACCT -DCONFIG_PHANTOM_CACHE -DVM_PRESSURE_EVENTS -DCONFIG_SECLUDED_MEMORY -DCONFIG_LEDGER_INTERVAL_MAX -DCONFIG_IOSCHED -DCONFIG_IO_ACCOUNTING -DIMPORTANCE_TRACE -DCONFIG_TELEMETRY -DCONFIG_PROC_UUID_POLICY -DCONFIG_COREDUMP -DCONFIG_VNGUARD -DCONFIG_MAP_RANGES -DIOKITCPP -DIOKITSTATS -DIOTRACKING -DCONFIG_SLEEP -DCONFIG_MAX_THREADS=500 -DNO_KERNEL_HID -DLIBKERNCPP -DCONFIG_BLOCKS -DCONFIG_KEC_FIPS -DCONFIG_PERSONAS -DCONFIG_MACF -DCONFIG_MACF_SOCKET_SUBSET -DCONFIG_SETUID -DCONFIG_SECURE_BSD_ROOT -DCONFIG_KAS_INFO -DCONFIG_PROC_RESOURCE_LIMITS -DCONFIG_ZLEAKS -DLOCK_STATS -DKPERF -DKPC -DCONFIG_PERVASIVE_ENERGY -DCONFIG_IOTRACE -DPGO -DDEVELOPMENT -DMACH_BSD -DIOKIT -DCONFIG_THREAD_MAX=1536 -DCONFIG_TASK_MAX=512 -DCONFIG_ZONE_MAP_MIN=120586240 -DCONFIG_VC_PROGRESS_WHITE -DCONFIG_SCHED_TRADITIONAL -DCONFIG_SCHED_MULTIQ -DCONFIG_SCHED_TIMESHARE_CORE -DCONFIG_CLUTCH -DCONFIG_SCHED_SFI -DCONFIG_PROB_GZALLOC -DCONFIG_SCHED_DEFERRED_AST -DCONFIG_PREADOPT_TG -DCONFIG_KDP_INTERACTIVE_DEBUGGING -DCONFIG_KDP_COREDUMP_ENCRYPTION -DCONFIG_TASKWATCH -DCONFIG_XNUPOST -DPROC_REF_DEBUG -DCONFIG_ATM -DCONFIG_COALITIONS -DCONFIG_SYSDIAGNOSE -DCONFIG_IO_COMPRESSION_STATS -DSERIAL_CONSOLE -DVIDEO_CONSOLE -DCONFIG_REQUIRES_U32_MUNGING -DCONFIG_MACH_BRIDGE_RECV_TIME -DCONFIG_DARKBOOT -DCONFIG_SERVICE_PORT_INFO -DSCHED_HYGIENE_DEBUG -DCONFIG_DEBUG_SYSCALL_REJECTION -DALTERNATE_DEBUGGER -DCONFIG_VNODES=1024 -DCONFIG_FREEZE_SUSPENDED_MIN=4 -DCONFIG_MACH_APPROXIMATE_TIME -DCONFIG_KERNEL_INTEGRITY -DCONFIG_RESLIDE_SHARED_CACHE -DCONFIG_UBSAN_MINIMAL)
+          for f in sched_amp sched_amp_common; do
+            xcrun clang -target arm64-apple-ios16.0 -mkernel -std=gnu11 -ffreestanding "${opts[@]}" "${inc[@]}" -include "$gen/config/meta_features.h" -ferror-limit=8 -c "$src/osfmk/kern/$f.c" -o "$RUNNER_TEMP/$f.o" >"$RUNNER_TEMP/$f.log" 2>&1
+            rc=$?;echo "PUBLIC_$f-EXIT=$rc";tail -35 "$RUNNER_TEMP/$f.log"
+            if [ "$rc" = 0 ]; then file "$RUNNER_TEMP/$f.o";fi
+          done
+          echo 'Reference probes only. No target kernel, no firmware, no private source.'
+
