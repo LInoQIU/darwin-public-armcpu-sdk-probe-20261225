@@ -31,7 +31,7 @@ jobs:
           test "$(git -C "$h" rev-parse HEAD)" = b454d0f15744b4aa28f5f4edbd51b18bb2e4aa21
           test "$(git -C "$h" hash-object IOHIDFamily/IOHIDDeviceTypes.h)" = 614af0528c3ae6a82def2bc2a6c7e50babd87cf2
           cp "$h/IOHIDFamily/IOHIDDeviceTypes.h" "$d/IOHIDDeviceTypes.h"
-          "$iig" --def "$h/HIDDriverKit/IOHIDDevice.iig" --header "$d/IOHIDDevice.h" --impl "$d/IOHIDDevice.iig.cpp" --framework-name HIDDriverKit -- -I"$x/iokit" -I"$x/osfmk" -I"$x/EXTERNAL_HEADERS" -I"$RUNNER_TEMP/generated" -I"$h" -isysroot "$sdk" -target unknown-apple-driverkit24.0 -x c++ -std=gnu++2b -D__IIG=1 -DDRIVERKIT_PRIVATE=1 -DPRIVATE_WIFI_ONLY=1
+          "$iig" --def "$h/HIDDriverKit/IOHIDDevice.iig" --header "$d/IOHIDDevice.h" --impl "$d/IOHIDDevice.iig.cpp" --framework-name HIDDriverKit -- -I"$x/iokit" -I"$x/osfmk" -I"$x/bsd" -I"$x/EXTERNAL_HEADERS" -I"$RUNNER_TEMP/generated" -I"$h" -isysroot "$sdk" -target unknown-apple-driverkit24.0 -x c++ -std=gnu++2b -D__IIG=1 -DDRIVERKIT_PRIVATE=1 -DPRIVATE_WIFI_ONLY=1
           python3 - "$d/IOHIDDevice.h" <<'PY'
           import pathlib,sys,base64,hashlib
           p=pathlib.Path(sys.argv[1])
@@ -43,6 +43,7 @@ jobs:
               print("PUBLIC_HID_TEXT",i//512,enc[i:i+512])
           print("PUBLIC_HID_TEXT_COMPLETE")
           PY
+
 
 
 
