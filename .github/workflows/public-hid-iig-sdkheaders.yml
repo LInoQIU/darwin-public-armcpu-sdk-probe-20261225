@@ -35,11 +35,13 @@ jobs:
           # kernel defines. Use the actual installed DriverKit SDK declarations.
           mkdir -p "$RUNNER_TEMP/generated/DriverKit"
           cp "$x"/iokit/DriverKit/*.iig "$RUNNER_TEMP/generated/DriverKit/"
-          sdktypes="$(find "$sdk" -path '*/DriverKit/IOTypes.h' -type f | head -1)"
-          test -n "$sdktypes"
-          sdkinc="$(dirname "$(dirname "$sdktypes")")"
-          echo "DriverKit interface headers: $sdkinc"
-          "$iig" --def "$h/HIDDriverKit/IOHIDDevice.iig" --header "$d/IOHIDDevice.h" --impl "$d/IOHIDDevice.iig.cpp" --framework-name HIDDriverKit -- -I"$RUNNER_TEMP/generated" -I"$sdkinc" -I"$h" -isysroot "$sdk" -target unknown-apple-driverkit24.0 -x c++ -std=gnu++2b -D__IIG=1 -DDRIVERKIT_PRIVATE=1 -DPRIVATE_WIFI_ONLY=1
+          echo "DriverKit SDK location: $sdk"
+          find -L "$sdk" -name IOTypes.h -print
+          sdkframework="$(find "$sdk" -type d -name DriverKit.framework | head -1)"
+          test -n "$sdkframework"
+          sdkframeworkdir="$(dirname "$sdkframework")"
+          echo "DriverKit framework search directory: $sdkframeworkdir"
+          "$iig" --def "$h/HIDDriverKit/IOHIDDevice.iig" --header "$d/IOHIDDevice.h" --impl "$d/IOHIDDevice.iig.cpp" --framework-name HIDDriverKit -- -I"$RUNNER_TEMP/generated" -F"$sdkframeworkdir" -I"$h" -isysroot "$sdk" -target unknown-apple-driverkit24.0 -x c++ -std=gnu++2b -D__IIG=1 -DDRIVERKIT_PRIVATE=1 -DPRIVATE_WIFI_ONLY=1
           python3 - "$d/IOHIDDevice.h" <<'PY'
           import pathlib,sys,base64,hashlib
           p=pathlib.Path(sys.argv[1])
@@ -51,6 +53,7 @@ jobs:
               print("PUBLIC_HID_TEXT",i//512,enc[i:i+512])
           print("PUBLIC_HID_TEXT_COMPLETE")
           PY
+
 
 
 
