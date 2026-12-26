@@ -1,0 +1,30 @@
+name: Public XNU compiler intrinsic compatibility
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clang:
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    steps:
+      - name: Compile actual XNU type-intrinsic expressions with native Apple Clang
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode-select -p
+          xcrun clang --version
+          xcrun --sdk macosx --show-sdk-version
+          cat > /tmp/xnu-intrinsics.c <<'EOF'
+          #if !__has_builtin(__builtin_xnu_type_summary) || !__has_builtin(__builtin_xnu_type_signature)
+          #error required native XNU compiler intrinsics unavailable
+          #endif
+          struct example_record { void *pointer; unsigned long value; };
+          unsigned int public_summary(void) { return __builtin_xnu_type_summary(struct example_record); }
+          const char *public_signature(void) { return __builtin_xnu_type_signature(struct example_record); }
+          EOF
+          xcrun --sdk macosx clang -target arm64-apple-macos15 -mkernel -ffreestanding -Wall -Werror -c /tmp/xnu-intrinsics.c -o /tmp/xnu-intrinsics.o
+          xcrun --sdk macosx clang++ -x c++ -std=c++17 -target arm64-apple-macos15 -mkernel -ffreestanding -Wall -Werror -c /tmp/xnu-intrinsics.c -o /tmp/xnu-intrinsics-cpp.o
+          file /tmp/xnu-intrinsics.o /tmp/xnu-intrinsics-cpp.o
+          xcrun nm -g /tmp/xnu-intrinsics.o
+          echo 'Both genuine native compiler intrinsics compiled; no target kernel built.'
