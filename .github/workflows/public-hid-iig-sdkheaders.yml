@@ -40,7 +40,12 @@ jobs:
           sdkframeworkdir="$sdk/System/DriverKit/System/Library/Frameworks"
           test -f "$sdkframeworkdir/DriverKit.framework/Headers/IOTypes.h"
           echo "DriverKit framework search directory: $sdkframeworkdir"
-          "$iig" --def "$h/HIDDriverKit/IOHIDDevice.iig" --header "$d/IOHIDDevice.h" --impl "$d/IOHIDDevice.iig.cpp" --framework-name HIDDriverKit -- -I"$RUNNER_TEMP/generated" -F"$sdkframeworkdir" -I"$h" -isysroot "$sdk" -target unknown-apple-driverkit24.0 -x c++ -std=gnu++2b -D__IIG=1 -DDRIVERKIT_PRIVATE=1 -DPRIVATE_WIFI_ONLY=1
+          # Real SDK include roots for ordinary Mach declarations.
+          macsdk="$(xcrun --sdk macosx --show-sdk-path)"
+          echo "Mach error declarations in installed SDKs:"
+          find -L "$sdk" "$macsdk/usr/include" -path '*/mach/error.h' -print
+          test -f "$macsdk/usr/include/mach/error.h"
+          "$iig" --def "$h/HIDDriverKit/IOHIDDevice.iig" --header "$d/IOHIDDevice.h" --impl "$d/IOHIDDevice.iig.cpp" --framework-name HIDDriverKit -- -I"$RUNNER_TEMP/generated" -F"$sdkframeworkdir" -I"$h" -isystem "$sdk/System/DriverKit/usr/include" -idirafter "$macsdk/usr/include" -isysroot "$sdk" -target unknown-apple-driverkit24.0 -x c++ -std=gnu++2b -D__IIG=1 -DDRIVERKIT_PRIVATE=1 -DPRIVATE_WIFI_ONLY=1
           python3 - "$d/IOHIDDevice.h" <<'PY'
           import pathlib,sys,base64,hashlib
           p=pathlib.Path(sys.argv[1])
@@ -52,6 +57,7 @@ jobs:
               print("PUBLIC_HID_TEXT",i//512,enc[i:i+512])
           print("PUBLIC_HID_TEXT_COMPLETE")
           PY
+
 
 
 
